@@ -2,11 +2,21 @@
 
 ![logo](logo.png)
 
-违禁词在请求发出之前被换成占位符，模型读不到原词，也就不会回 refusal
+违禁词在消息进入这一轮之前被换成占位符，模型读不到原词，也就不会回 refusal
 
-## 为什么在请求侧做
+## 挂点为什么是 agent/pre-step
 
-DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返回 `unsupported stop reason refusal`，等它拒完再清理，那一轮已经废了，把词换成等长的 ＊，模型看到的是掩码，不会触发
+第一版挂在 `llm/stream`，改 `options.messages`，报错：
+
+```
+Cannot assign to read only property 'messages' of object '#<Object>'
+```
+
+DSH 的消息在构造时就 `deepFreeze(structuredClone(...))` 了，请求对象和里面的消息都是冻结的，改不动，适配器拿的还是同一份
+
+换成 `agent/pre-step`：它的返回值可以替换「进入这一步的消息」，替换后的消息落盘也是掩码版，下一轮不用再掩
+
+历史消息不经过这个钩子，所以会话里已经存在原词的话，仍会随历史一起发出去，得开新对话
 
 ## 装法
 
