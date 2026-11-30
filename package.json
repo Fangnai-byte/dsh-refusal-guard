@@ -13,5 +13,12 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
-  }
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "refusal",
+    "content-filter",
+    "guard"
+  ]
 }
