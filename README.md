@@ -10,7 +10,13 @@ DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返�
 
 ## 装法
 
-把包放进 profile 的 `node_modules`，再在 profile 的 `package.json` 里追加一行
+dsh 的 `plugin` 子命令是往 profile 目录转发 pnpm，直接从仓库装就行
+
+```bash
+dsh plugin --profile <profile名> add github:Fangnai-byte/dsh-refusal-guard
+```
+
+装完还要在 profile 的 `package.json` 里把包名加进 bundles，不然插件不会挂上
 
 ```json
 {
@@ -22,10 +28,10 @@ DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返�
 }
 ```
 
-重启 dsh，插件随 bundle 一起加载
+重启 dsh，插件随 bundle 加载
 
-没现成包的话，直接把仓库里的 `package.json`、`cordis.patch.yml`、`bundle/host.js` 拷进
-`<profile>/node_modules/dsh-refusal-guard/`，目录名和包名一致就行
+不想用 pnpm 的话，把仓库里的 `package.json`、`cordis.patch.yml`、`bundle/host.js` 拷进
+`<profile>/node_modules/dsh-refusal-guard/`，目录名和包名一致，再补上 bundles 那一行
 
 ## 词表
 
