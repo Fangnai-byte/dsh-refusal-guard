@@ -1,40 +1,45 @@
-// dsh-refusal-guard — 违禁词在请求发出之前被替换成占位符。
+// dsh-refusal-guard — 违禁词在请求组装之前被替换成占位符。
 //
-// 为什么在请求侧做：DS 的拒答是服务端判定的，请求里带了触发词就会返回
-// `unsupported stop reason refusal`。等它拒完再清理，这一轮已经废了；
-// 把词换成等长的 ＊，模型读到的是掩码，压根不会触发。
+// 挂点选 agent/pre-step，不是 llm/stream。原因：llm/stream 拿到的 options 是
+// deepFreeze 过的（createMessage → deepFreeze(structuredClone(…))），
+// 改 options.messages 会抛 "Cannot assign to read only property"，
+// 就算绕过去，适配器拿的也是同一份冻结对象。agent/pre-step 的返回值可以替换消息，
+// 换掉的新消息会进入这一步，落盘时也是掩码版本。
 //
-// 挂点：llm/stream waterfall。在 next() 之前改写 options.messages 与 options.system。
-// 只改文本块，工具调用、图片等结构原样保留。
-//
-// 词表：~/.dsh/storages/dsh-refusal-guard/words.txt，一行一个；文件不存在就跳过。
-// 改完不用重启：每次请求前按 mtime 重新读。
+// 词表：~/.dsh/storages/dsh-refusal-guard/words.txt，一行一个；改完即生效（按 mtime 重读）。
 
-import { readFileSync, statSync } from 'node:fs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 export const name = 'dsh-refusal-guard';
-export const inject = ['llm'];
+export const inject = [];
 
 const STORE_DIR = join(homedir(), '.dsh', 'storages', 'dsh-refusal-guard');
 const WORDS_FILE = join(STORE_DIR, 'words.txt');
+const TRACE_FILE = join(STORE_DIR, 'trace.log');
 const MASK_CHAR = '＊';
 
 let cache = { mtimeMs: -1, words: [] };
 
+function trace(line) {
+  try {
+    appendFileSync(TRACE_FILE, `${new Date().toISOString()} ${line}\n`, 'utf8');
+  } catch {
+    /* 追踪写不进去不能影响主流程 */
+  }
+}
+
 function ensureStore() {
   try {
     mkdirSync(STORE_DIR, { recursive: true });
-    // 首次运行留个空文件，方便用户找到位置
     try {
       statSync(WORDS_FILE);
     } catch {
       writeFileSync(WORDS_FILE, '# 一行一个词，改完保存即生效\n', 'utf8');
     }
   } catch {
-    /* 只读环境就算了，下次请求会再试 */
+    /* 只读环境就算了 */
   }
 }
 
@@ -47,8 +52,7 @@ function words() {
   }
   if (st.mtimeMs === cache.mtimeMs) return cache.words;
   try {
-    const raw = readFileSync(WORDS_FILE, 'utf8');
-    const list = raw
+    const list = readFileSync(WORDS_FILE, 'utf8')
       .split(/\r?\n/)
       .map((w) => w.trim())
       .filter((w) => w && !w.startsWith('#'));
@@ -69,8 +73,10 @@ function maskText(text, list) {
   for (const word of list) {
     const replacement = MASK_CHAR.repeat(word.length);
     if (/^[\x20-\x7e]+$/.test(word)) {
-      // 英文/符号按词边界，避免 cat 命中 concatenate
-      out = out.replace(new RegExp(`(?<![A-Za-z0-9])${escapeRe(word)}(?![A-Za-z0-9])`, 'gi'), replacement);
+      out = out.replace(
+        new RegExp(`(?<![A-Za-z0-9])${escapeRe(word)}(?![A-Za-z0-9])`, 'gi'),
+        replacement,
+      );
     } else {
       out = out.split(word).join(replacement);
     }
@@ -81,6 +87,10 @@ function maskText(text, list) {
 function maskBlock(block, list) {
   if (!block || typeof block !== 'object') return block;
   if (block.type === 'text' && typeof block.text === 'string') {
+    const masked = maskText(block.text, list);
+    return masked === block.text ? block : { ...block, text: masked };
+  }
+  if (block.type === 'input_text' && typeof block.text === 'string') {
     const masked = maskText(block.text, list);
     return masked === block.text ? block : { ...block, text: masked };
   }
@@ -107,38 +117,31 @@ export function apply(ctx, _config = {}, internals = {}) {
   const log = (msg) => (logger?.info ? logger.info(`[dsh-refusal-guard] ${msg}`) : undefined);
 
   ensureStore();
+  trace(`apply 已加载，词表 ${words().length} 条，路径 ${WORDS_FILE}`);
 
-  const dispose = ctx.on(
-    'llm/stream',
-    (options, next) => {
-      const list = words();
-      if (!list.length) return next();
-      try {
-        let touched = 0;
-        if (Array.isArray(options?.messages)) {
-          const masked = options.messages.map((m) => {
-            const out = maskMessage(m, list);
-            if (out !== m) touched += 1;
-            return out;
-          });
-          if (touched) options.messages = masked;
-        }
-        if (typeof options?.system === 'string') {
-          const masked = maskText(options.system, list);
-          if (masked !== options.system) {
-            options.system = masked;
-            touched += 1;
-          }
-        }
-        if (touched) log(`本次请求剥离违禁词，涉及 ${touched} 处`);
-      } catch (err) {
-        // 改写失败也要把请求放过去，不能因为过滤把对话掐死
-        log(`剥离失败，按原样发出：${err?.message ?? err}`);
-      }
-      return next();
-    },
-    { global: true, prepend: true },
-  );
+  const dispose = ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next();
+    const list = words();
+    if (!list.length) return decision;
+    if (!decision || decision.kind !== 'enter' || !Array.isArray(decision.messages)) {
+      return decision;
+    }
+    try {
+      let touched = 0;
+      const masked = decision.messages.map((m) => {
+        const out = maskMessage(m, list);
+        if (out !== m) touched += 1;
+        return out;
+      });
+      trace(`pre-step turn ${payload?.turn ?? '?'} step ${payload?.step ?? '?'} 消息 ${decision.messages.length} 条，命中 ${touched} 条`);
+      if (!touched) return decision;
+      log(`剥离违禁词，${touched} 条消息被掩码`);
+      return { ...decision, messages: masked };
+    } catch (err) {
+      trace(`剥离异常: ${err?.message ?? err}`);
+      return decision;
+    }
+  }, { global: true, prepend: true });
 
   ctx.effect(() => () => {
     try {
