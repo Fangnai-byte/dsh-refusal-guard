@@ -1,6 +1,6 @@
 {
   "name": "dsh-refusal-guard",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "违禁词在进入请求之前就换成占位符，避免 DeepSeek 侧回 refusal",
   "type": "module",
   "license": "MIT",
