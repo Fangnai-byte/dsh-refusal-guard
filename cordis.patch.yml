@@ -1,0 +1,4 @@
+# dsh-refusal-guard bundle patch: 挂一行插件。
+- insert:
+    - id: dsh-refusal-guard
+      name: dsh-refusal-guard
