@@ -1,5 +1,7 @@
 # dsh-refusal-guard
 
+![logo](logo.png)
+
 违禁词在请求发出之前被换成占位符，模型读不到原词，也就不会回 refusal。
 
 ## 为什么在请求侧做
