@@ -10,7 +10,22 @@ DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返�
 
 ## 装法
 
-已经放进 `~/.dsh/profiles/web/node_modules/dsh-refusal-guard/`，并在 profile 的 `bundles` 里加了一行，重启 dsh 生效
+把包放进 profile 的 `node_modules`，再在 profile 的 `package.json` 里追加一行
+
+```json
+{
+  "dsh": {
+    "profile": {
+      "bundles": ["dsh-refusal-guard"]
+    }
+  }
+}
+```
+
+重启 dsh，插件随 bundle 一起加载
+
+没现成包的话，直接把仓库里的 `package.json`、`cordis.patch.yml`、`bundle/host.js` 拷进
+`<profile>/node_modules/dsh-refusal-guard/`，目录名和包名一致就行
 
 ## 词表
 
