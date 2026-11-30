@@ -2,15 +2,15 @@
 
 ![logo](logo.png)
 
-违禁词在请求发出之前被换成占位符，模型读不到原词，也就不会回 refusal。
+违禁词在请求发出之前被换成占位符，模型读不到原词，也就不会回 refusal
 
 ## 为什么在请求侧做
 
-DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返回 `unsupported stop reason refusal`。等它拒完再清理，那一轮已经废了。把词换成等长的 ＊，模型看到的是掩码，不会触发。
+DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返回 `unsupported stop reason refusal`，等它拒完再清理，那一轮已经废了，把词换成等长的 ＊，模型看到的是掩码，不会触发
 
 ## 装法
 
-已经放进 `~/.dsh/profiles/web/node_modules/dsh-refusal-guard/`，并在 profile 的 `bundles` 里加了一行。重启 dsh 生效。
+已经放进 `~/.dsh/profiles/web/node_modules/dsh-refusal-guard/`，并在 profile 的 `bundles` 里加了一行，重启 dsh 生效
 
 ## 词表
 
@@ -18,9 +18,9 @@ DeepSeek 的拒答是服务端判定的：请求里带了触发词，直接返�
 ~/.dsh/storages/dsh-refusal-guard/words.txt
 ```
 
-一行一个词，`#` 开头是注释。改完保存即生效，不用重启——每次请求前按 mtime 重读。
+一行一个词，`#` 开头是注释，改完保存即生效，不用重启——每次请求前按 mtime 重读
 
-英文词按词边界匹配，`cat` 不会误伤 `concatenate`；中文按包含匹配。
+英文词按词边界匹配，`cat` 不会误伤 `concatenate`；中文按包含匹配
 
 ## 只做什么
 
