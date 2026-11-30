@@ -1,0 +1,17 @@
+{
+  "name": "dsh-refusal-guard",
+  "version": "0.1.0",
+  "description": "违禁词在进入请求之前就换成占位符，避免 DeepSeek 侧回 refusal",
+  "type": "module",
+  "license": "MIT",
+  "main": "bundle/host.js",
+  "exports": {
+    ".": "./bundle/host.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
